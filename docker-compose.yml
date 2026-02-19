@@ -1,0 +1,64 @@
+version: '3.9'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-agent-backend
+    ports:
+      - "3001:3001"
+    volumes:
+      - backend-data:/app/data
+      - backend-uploads:/app/uploads
+      - backend-generated:/app/generated
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      # The LLM model runs on Docker Desktop's host
+      # On Windows Docker Desktop, host.docker.internal resolves to the host
+      - OPENAI_BASE_URL=http://host.docker.internal:12434/v1
+      - OPENAI_API_KEY=not-required
+      - MODEL_NAME=llama3.2:3B-Q4_0
+      - MODEL_HEALTH_URL=http://host.docker.internal:12434/health
+      - DB_PATH=/app/data/agent.db
+      - UPLOAD_DIR=/app/uploads
+      - GENERATED_DIR=/app/generated
+      - FRONTEND_URL=http://localhost:3000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    networks:
+      - ai-agent-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai-agent-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - ai-agent-network
+    restart: unless-stopped
+
+volumes:
+  backend-data:
+    driver: local
+  backend-uploads:
+    driver: local
+  backend-generated:
+    driver: local
+
+networks:
+  ai-agent-network:
+    driver: bridge
